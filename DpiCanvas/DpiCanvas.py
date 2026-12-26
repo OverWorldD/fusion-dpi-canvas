@@ -1,6 +1,6 @@
 # DpiCanvas - insert scanned image as canvas at true physical size from DPI.
 # Author: ThingWizard
-# Version: 1.1.1
+# Version: 1.1.0
 # Fusion's Insert > Canvas ignores DPI metadata and scales to fit the plane.
 # This add-in reads DPI (PNG pHYs / JPEG JFIF+EXIF / TIFF tags, stdlib only)
 # and sets the canvas transform matrix to pixels/DPI*25.4 mm.
@@ -25,7 +25,7 @@ app = adsk.core.Application.get()
 ui = app.userInterface if app else None
 
 CMD_ID = "DpiCanvasInsert"
-CMD_NAME = "Canvas with DPI (scanned image)"
+CMD_NAME = "Canvas with DPI (scanned image) v1.1.0"
 _handlers = []
 
 # Currently chosen image, shared by inputChanged / preview / execute.
@@ -286,7 +286,7 @@ def run(context):
             os.path.dirname(os.path.abspath(__file__)), "resources")
         cmd_def = cmd_defs.addButtonDefinition(
             CMD_ID, CMD_NAME,
-            "Insert a scanned image as a canvas at true size from DPI",
+            "Insert a scanned image as a canvas at true size from DPI. DpiCanvas v1.1.0 by ThingWizard",
             resource_folder)
         handler = CommandCreatedHandler()
         cmd_def.commandCreated.add(handler)
