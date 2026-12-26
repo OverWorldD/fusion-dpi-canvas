@@ -11,6 +11,14 @@ Supported formats: PNG (pHYs), JPEG (JFIF and EXIF, EXIF wins), TIFF
 needed in Fusion's Python. If the file has no DPI, the add-in asks for
 the scanner DPI.
 
+## Example
+
+![Scanned part inserted at true size in Fusion](docs/example.png)
+
+A scanned part with a ruler beside it, inserted with DpiCanvas. The
+50 mm span on the ruler measures 50.007 mm in Fusion, so the canvas
+lands at true physical size from the scan DPI.
+
 ## Installation on Windows
 
 1. Copy the whole `DpiCanvas` folder to:
