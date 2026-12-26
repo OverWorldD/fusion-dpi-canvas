@@ -1,6 +1,6 @@
 # DpiCanvas - insert scanned image as canvas at true physical size from DPI.
 # Author: ThingWizard
-# Version: 1.1.0
+# Version: 1.2.1
 # Fusion's Insert > Canvas ignores DPI metadata and scales to fit the plane.
 # This add-in reads DPI (PNG pHYs / JPEG JFIF+EXIF / TIFF tags, stdlib only)
 # and sets the canvas transform matrix to pixels/DPI*25.4 mm.
@@ -25,7 +25,7 @@ app = adsk.core.Application.get()
 ui = app.userInterface if app else None
 
 CMD_ID = "DpiCanvasInsert"
-CMD_NAME = "Canvas with DPI (scanned image) v1.1.0"
+CMD_NAME = "Canvas with DPI (scanned image) v1.2.1"
 _handlers = []
 
 # Currently chosen image, shared by inputChanged / preview / execute.
@@ -61,6 +61,42 @@ def _pick_image():
     return True
 
 
+def _plane_correction(entity, root):
+    """Return (negate_x, negate_y) for entity plane normal axis."""
+    # Direct construction-plane identity first.
+    try:
+        token = entity.entityToken
+        if token == root.xYConstructionPlane.entityToken:
+            return (False, False)   # XY top/bottom
+        if token in (root.xZConstructionPlane.entityToken,
+                     root.yZConstructionPlane.entityToken):
+            return (True, False)    # XZ front/back, YZ left/right
+    except Exception:
+        pass
+    # Otherwise classify by geometry normal dominant axis.
+    normal = None
+    try:
+        geom = entity.geometry
+        normal = geom.normal
+    except Exception:
+        normal = None
+    if normal is None:
+        try:
+            # BRepFace evaluator fallback.
+            ok, n = entity.evaluator.getNormalAtPoint(
+                entity.pointOnFace)
+            if ok:
+                normal = n
+        except Exception:
+            normal = None
+    if normal is not None:
+        ax, ay, az = abs(normal.x), abs(normal.y), abs(normal.z)
+        if az >= ax and az >= ay:
+            return (False, False)   # XY
+        return (True, False)        # XZ or YZ
+    return (True, False)            # fallback base
+
+
 def _insert_canvas(inputs):
     """Create the canvas from current dialog inputs + chosen image.
 
@@ -75,6 +111,10 @@ def _insert_canvas(inputs):
     plane_input = inputs.itemById("plane")
     center = inputs.itemById("center").value
     scale_pct = inputs.itemById("scalePct").value
+    flip_h_input = inputs.itemById("flipHorizontal")
+    flip_v_input = inputs.itemById("flipVertical")
+    flip_h = flip_h_input.value if flip_h_input else False
+    flip_v = flip_v_input.value if flip_v_input else False
 
     design = adsk.fusion.Design.cast(app.activeProduct)
     if not design:
@@ -106,11 +146,22 @@ def _insert_canvas(inputs):
     canvas_input = root.canvases.createInput(path, entity)
 
     # Read Fusion's default axis directions and rescale them
-    # to the true DPI size. Orientation verified by the user
-    # in Fusion 2026-12-26 with flip toggles + preview:
-    # Flip horizontal on, Flip vertical off is correct
-    # (ruler left, 1 at top, digits readable). That X
-    # negation is baked in below, no checkboxes needed.
+    # to the true DPI size.
+    #
+    # Plane-aware orientation correction (boxes unticked):
+    # Joachim tested 2026-12-26 with previous default
+    # both-axes-negated: left/front planes needed Flip
+    # vertical checked to read correctly, top/bottom needed
+    # Flip horizontal in addition. Hence correction table:
+    #   plane normal | meaning      | negate X | negate Y
+    #   Z            | XY top/bottom|  False   |  False
+    #   Y            | XZ front/back|  True    |  False
+    #   X            | YZ left/right|  True    |  False
+    #   unknown/face | fallback     |  True    |  False
+    # i.e. XZ/YZ base is X-only negation; XY is no negation
+    # (both toggles relative to old both-negated default).
+    # Flip checkboxes flip additionally on their axis.
+    # Adjust this table only if a plane reads wrong.
     def_origin, def_x, def_y = \
         canvas_input.transform.getAsCoordinateSystem()
     if def_x.length > 0 and def_y.length > 0:
@@ -123,10 +174,13 @@ def _insert_canvas(inputs):
     else:
         x_vec = adsk.core.Vector2D.create(w_cm, 0)
         y_vec = adsk.core.Vector2D.create(0, h_cm)
-    # Baked-in horizontal flip (see above). Centring below
-    # uses x_vec + y_vec, so the offset adjusts and the
-    # canvas stays centred.
-    x_vec = adsk.core.Vector2D.create(-x_vec.x, -x_vec.y)
+    # Plane-aware correction, then manual flip boxes.
+    # Centring below uses x_vec + y_vec, so offset adjusts.
+    negate_x, negate_y = _plane_correction(entity, root)
+    if negate_x ^ flip_h:
+        x_vec = adsk.core.Vector2D.create(-x_vec.x, -x_vec.y)
+    if negate_y ^ flip_v:
+        y_vec = adsk.core.Vector2D.create(-y_vec.x, -y_vec.y)
 
     # Canvas spans origin .. origin+x_vec+y_vec. Centre it on
     # the target, or put its bounding-box lower-left corner
@@ -182,6 +236,10 @@ class CommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                 "scalePct", "Scale % (100 = true size)", "",
                 1.0, 1000.0, 1.0, 100.0)
             scale.tooltip = "100% gives the size from the image DPI."
+            inputs.addBoolValueInput("flipHorizontal", "Flip horizontal",
+                                     True, "", False)
+            inputs.addBoolValueInput("flipVertical", "Flip vertical",
+                                     True, "", False)
 
             for handler, event in (
                     (InputChangedHandler(), cmd.inputChanged),
@@ -286,7 +344,7 @@ def run(context):
             os.path.dirname(os.path.abspath(__file__)), "resources")
         cmd_def = cmd_defs.addButtonDefinition(
             CMD_ID, CMD_NAME,
-            "Insert a scanned image as a canvas at true size from DPI. DpiCanvas v1.1.0 by ThingWizard",
+            "Insert a scanned image as a canvas at true size from DPI. DpiCanvas v1.2.1 by ThingWizard",
             resource_folder)
         handler = CommandCreatedHandler()
         cmd_def.commandCreated.add(handler)
