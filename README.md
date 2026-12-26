@@ -58,6 +58,11 @@ Folder name, .py file and .manifest file must all be named DpiCanvas.
    canvas once, Cancel discards the preview. Check against a known
    dimension the first time, for example with Measure.
 
+## Support
+
+If DpiCanvas saved you time, you can support ThingWizard here:
+[paypal.me/thingwiz](https://paypal.me/thingwiz)
+
 ## Limitations
 
 - DPI in the file must match the scan. Many programs write 72 or 96 dpi
