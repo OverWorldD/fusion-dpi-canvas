@@ -21,7 +21,8 @@ lands at true physical size from the scan DPI.
 
 ## Installation on Windows
 
-1. Copy the whole `DpiCanvas` folder to:
+1. Copy the whole `DpiCanvas` folder, including the `resources`
+   subfolder with the button icons, to:
    `%appdata%\Autodesk\Autodesk Fusion\API\AddIns\`
    Older installations use instead:
    `%appdata%\Autodesk\Autodesk Fusion 360\API\AddIns\`
@@ -70,4 +71,5 @@ Folder name, .py file and .manifest file must all be named DpiCanvas.
 - DpiCanvas/DpiCanvas.py, the add-in, button, dialog, canvas insertion
 - DpiCanvas/image_dpi.py, DPI parsing, standard library only
 - DpiCanvas/DpiCanvas.manifest
+- DpiCanvas/resources/16x16.png, 32x32.png, 64x64.png, button icons
 - tests/test_image_dpi.py, generates sample images and verifies parsing

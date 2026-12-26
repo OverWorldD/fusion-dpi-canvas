@@ -158,9 +158,12 @@ def run(context):
         existing = cmd_defs.itemById(CMD_ID)
         if existing:
             existing.deleteMe()
+        resource_folder = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "resources")
         cmd_def = cmd_defs.addButtonDefinition(
             CMD_ID, CMD_NAME,
-            "Insert a scanned image as a canvas at true size from DPI")
+            "Insert a scanned image as a canvas at true size from DPI",
+            resource_folder)
         handler = CommandCreatedHandler()
         cmd_def.commandCreated.add(handler)
         _handlers.append(handler)
