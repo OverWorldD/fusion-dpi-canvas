@@ -1,6 +1,6 @@
 # DpiCanvas for Fusion
 
-Version 1.2.1
+Version 1.2.2
 
 Author: ThingWizard
 
@@ -36,7 +36,7 @@ lands at true physical size from the scan DPI.
 2. Restart Fusion, or open Scripts and Add-Ins (Shift+S), Add-Ins tab,
    select DpiCanvas and click Run. Tick Run on Startup if the button
    should be there every time.
-3. The button "Canvas with DPI (scanned image) v1.2.1" appears in the
+3. The button "Canvas with DPI (scanned image) v1.2.2" appears in the
    Insert panel in the Design workspace.
 
 Folder name, .py file and .manifest file must all be named DpiCanvas.
@@ -86,6 +86,7 @@ If DpiCanvas saved you time, you can support ThingWizard here:
 
 See CHANGELOG.md for full notes.
 
+- 1.2.2: comment cleanup, no functional change.
 - 1.2.1: plane-aware orientation, correct on XY, XZ and YZ planes
   with flip boxes unchecked, flip toggles kept, live preview.
 - 1.2.0: live preview with Select image in the dialog, flip

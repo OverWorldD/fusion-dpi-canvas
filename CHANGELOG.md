@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Comment cleanup, no functional change.
+
 ## 1.2.1
 
 - Plane-aware orientation: canvas orientation is corrected per plane

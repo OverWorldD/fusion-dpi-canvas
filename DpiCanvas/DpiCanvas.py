@@ -1,6 +1,6 @@
 # DpiCanvas - insert scanned image as canvas at true physical size from DPI.
 # Author: ThingWizard
-# Version: 1.2.1
+# Version: 1.2.2
 # Fusion's Insert > Canvas ignores DPI metadata and scales to fit the plane.
 # This add-in reads DPI (PNG pHYs / JPEG JFIF+EXIF / TIFF tags, stdlib only)
 # and sets the canvas transform matrix to pixels/DPI*25.4 mm.
@@ -25,7 +25,7 @@ app = adsk.core.Application.get()
 ui = app.userInterface if app else None
 
 CMD_ID = "DpiCanvasInsert"
-CMD_NAME = "Canvas with DPI (scanned image) v1.2.1"
+CMD_NAME = "Canvas with DPI (scanned image) v1.2.2"
 _handlers = []
 
 # Currently chosen image, shared by inputChanged / preview / execute.
@@ -148,20 +148,13 @@ def _insert_canvas(inputs):
     # Read Fusion's default axis directions and rescale them
     # to the true DPI size.
     #
-    # Plane-aware orientation correction (boxes unticked):
-    # Joachim tested 2026-12-26 with previous default
-    # both-axes-negated: left/front planes needed Flip
-    # vertical checked to read correctly, top/bottom needed
-    # Flip horizontal in addition. Hence correction table:
-    #   plane normal | meaning      | negate X | negate Y
-    #   Z            | XY top/bottom|  False   |  False
-    #   Y            | XZ front/back|  True    |  False
-    #   X            | YZ left/right|  True    |  False
-    #   unknown/face | fallback     |  True    |  False
-    # i.e. XZ/YZ base is X-only negation; XY is no negation
-    # (both toggles relative to old both-negated default).
+    # Plane-aware orientation correction, with flip boxes unticked:
+    #   plane normal | meaning       | negate X | negate Y
+    #   Z            | XY top/bottom |  False   |  False
+    #   Y            | XZ front/back |  True    |  False
+    #   X            | YZ left/right |  True    |  False
+    #   unknown/face | fallback      |  True    |  False
     # Flip checkboxes flip additionally on their axis.
-    # Adjust this table only if a plane reads wrong.
     def_origin, def_x, def_y = \
         canvas_input.transform.getAsCoordinateSystem()
     if def_x.length > 0 and def_y.length > 0:
@@ -344,7 +337,7 @@ def run(context):
             os.path.dirname(os.path.abspath(__file__)), "resources")
         cmd_def = cmd_defs.addButtonDefinition(
             CMD_ID, CMD_NAME,
-            "Insert a scanned image as a canvas at true size from DPI. DpiCanvas v1.2.1 by ThingWizard",
+            "Insert a scanned image as a canvas at true size from DPI. DpiCanvas v1.2.2 by ThingWizard",
             resource_folder)
         handler = CommandCreatedHandler()
         cmd_def.commandCreated.add(handler)
