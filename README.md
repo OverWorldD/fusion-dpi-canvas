@@ -13,7 +13,7 @@ the scanner DPI.
 
 ## Example
 
-![Scanned part inserted at true size in Fusion](docs/example.png)
+![Scanned part inserted at true size in Fusion](image.png)
 
 A scanned part with a ruler beside it, inserted with DpiCanvas. The
 50 mm span on the ruler measures 50.007 mm in Fusion, so the canvas
