@@ -1,4 +1,6 @@
 # DpiCanvas - insert scanned image as canvas at true physical size from DPI.
+# Author: ThingWizard
+# Version: 1.1.1
 # Fusion's Insert > Canvas ignores DPI metadata and scales to fit the plane.
 # This add-in reads DPI (PNG pHYs / JPEG JFIF+EXIF / TIFF tags, stdlib only)
 # and sets the canvas transform matrix to pixels/DPI*25.4 mm.

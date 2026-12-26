@@ -1,6 +1,8 @@
 # DpiCanvas for Fusion
 
-Version 1.1.0
+Version 1.1.1
+
+Author: ThingWizard
 
 Inserts a scanned image as a canvas at true physical size, based on the
 image DPI metadata. Fusion's own Insert, Canvas ignores DPI and scales
