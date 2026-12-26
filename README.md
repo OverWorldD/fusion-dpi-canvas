@@ -1,5 +1,7 @@
 # DpiCanvas for Fusion
 
+Version 1.1.0
+
 Inserts a scanned image as a canvas at true physical size, based on the
 image DPI metadata. Fusion's own Insert, Canvas ignores DPI and scales
 the image to fit the plane, so an A4 scan does not become 210 x 297 mm.

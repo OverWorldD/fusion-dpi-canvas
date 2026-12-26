@@ -3,6 +3,12 @@
 # This add-in reads DPI (PNG pHYs / JPEG JFIF+EXIF / TIFF tags, stdlib only)
 # and sets the canvas transform matrix to pixels/DPI*25.4 mm.
 # Fusion API internal units are centimetres, so matrix vectors are in cm.
+#
+# Preview: the image is chosen inside the dialog (Select image button),
+# so executePreview can create the canvas temporarily and Fusion shows it
+# live while Scale / Center / Plane change. The preview result is
+# NOT marked valid, so pressing OK still runs execute and creates the
+# real canvas once. Cancel discards the preview.
 import os
 import sys
 import traceback
@@ -20,12 +26,146 @@ CMD_ID = "DpiCanvasInsert"
 CMD_NAME = "Canvas with DPI (scanned image)"
 _handlers = []
 
+# Currently chosen image, shared by inputChanged / preview / execute.
+_state = {"path": None, "info": None, "picking": False}
+
+
+def _pick_image():
+    """File dialog + DPI read. Returns True if an image was chosen."""
+    dlg = ui.createFileDialog()
+    dlg.title = "Select scanned image (PNG, JPG, TIF)"
+    dlg.filter = "Images (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)"
+    dlg.isMultiSelectEnabled = False
+    if dlg.showOpen() != adsk.core.DialogResults.DialogOK:
+        return False
+    path = dlg.filename
+    info = read_image_info(path)
+    if not info["dpi_x"]:
+        val, ok = ui.inputBox(
+            "%s %dx%d px has no DPI in the file.\n"
+            "Enter the scanner DPI (e.g. 300):" % (
+                info["format"], info["width_px"], info["height_px"]),
+            "DPI missing", "300")
+        if not ok:
+            return False
+        dpi = float(val.replace(",", "."))
+        if dpi <= 0:
+            ui.messageBox("DPI must be greater than 0.")
+            return False
+        info["dpi_x"] = info["dpi_y"] = dpi
+        info["source"] = "manually entered"
+    _state["path"] = path
+    _state["info"] = info
+    return True
+
+
+def _insert_canvas(inputs):
+    """Create the canvas from current dialog inputs + chosen image.
+
+    Used by both executePreview (temporary) and execute (real).
+    Returns (info, width_mm, height_mm, scale_pct) or None if no image.
+    """
+    if not _state["path"] or not _state["info"]:
+        return None
+    path = _state["path"]
+    info = _state["info"]
+
+    plane_input = inputs.itemById("plane")
+    center = inputs.itemById("center").value
+    scale_pct = inputs.itemById("scalePct").value
+
+    design = adsk.fusion.Design.cast(app.activeProduct)
+    if not design:
+        return None
+    root = design.rootComponent
+
+    width_mm, height_mm = physical_mm(info)
+    width_mm *= scale_pct / 100.0
+    height_mm *= scale_pct / 100.0
+
+    # Target plane: selected, else XY base plane
+    if plane_input.selectionCount > 0:
+        entity = plane_input.selection(0).entity
+    else:
+        entity = root.xYConstructionPlane
+
+    # Target centre in the plane's 2D parametric space.
+    # Construction planes: origin (0,0). Planar faces: parametric
+    # centre (per Autodesk canvas docs).
+    target_x = target_y = 0.0
+    if isinstance(entity, adsk.fusion.BRepFace):
+        bounds = entity.evaluator.parametricRange()
+        target_x = (bounds.minPoint.x + bounds.maxPoint.x) / 2.0
+        target_y = (bounds.minPoint.y + bounds.maxPoint.y) / 2.0
+
+    # Matrix vectors are in cm (Fusion API internal unit).
+    w_cm, h_cm = width_mm / 10.0, height_mm / 10.0
+
+    canvas_input = root.canvases.createInput(path, entity)
+
+    # Read Fusion's default axis directions and rescale them
+    # to the true DPI size. Orientation verified by the user
+    # in Fusion 2026-12-26 with flip toggles + preview:
+    # Flip horizontal on, Flip vertical off is correct
+    # (ruler left, 1 at top, digits readable). That X
+    # negation is baked in below, no checkboxes needed.
+    def_origin, def_x, def_y = \
+        canvas_input.transform.getAsCoordinateSystem()
+    if def_x.length > 0 and def_y.length > 0:
+        x_vec = adsk.core.Vector2D.create(
+            def_x.x / def_x.length * w_cm,
+            def_x.y / def_x.length * w_cm)
+        y_vec = adsk.core.Vector2D.create(
+            def_y.x / def_y.length * h_cm,
+            def_y.y / def_y.length * h_cm)
+    else:
+        x_vec = adsk.core.Vector2D.create(w_cm, 0)
+        y_vec = adsk.core.Vector2D.create(0, h_cm)
+    # Baked-in horizontal flip (see above). Centring below
+    # uses x_vec + y_vec, so the offset adjusts and the
+    # canvas stays centred.
+    x_vec = adsk.core.Vector2D.create(-x_vec.x, -x_vec.y)
+
+    # Canvas spans origin .. origin+x_vec+y_vec. Centre it on
+    # the target, or put its bounding-box lower-left corner
+    # at the target when centring is off.
+    if center:
+        origin_x = target_x - (x_vec.x + y_vec.x) / 2.0
+        origin_y = target_y - (x_vec.y + y_vec.y) / 2.0
+    else:
+        origin_x = target_x - min(0.0, x_vec.x + y_vec.x,
+                                  x_vec.x, y_vec.x)
+        origin_y = target_y - min(0.0, x_vec.y + y_vec.y,
+                                  x_vec.y, y_vec.y)
+
+    matrix = adsk.core.Matrix2D.create()
+    matrix.setWithCoordinateSystem(
+        adsk.core.Point2D.create(origin_x, origin_y), x_vec, y_vec)
+    canvas_input.transform = matrix
+    canvas = root.canvases.add(canvas_input)
+    try:
+        canvas.name = "%s (%.0f dpi)" % (
+            os.path.splitext(os.path.basename(path))[0],
+            info["dpi_x"])
+    except Exception:
+        pass
+    return info, width_mm, height_mm, scale_pct
+
 
 class CommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         try:
+            _state["path"] = None
+            _state["info"] = None
             cmd = args.command
             inputs = cmd.commandInputs
+
+            # Image first, so preview has something to show.
+            inputs.addBoolValueInput("selectImage", "Select image...",
+                                     False, "", False)
+            path_input = inputs.addStringValueInput(
+                "imagePath", "Image", "(none selected)")
+            path_input.isReadOnly = True
 
             plane = inputs.addSelectionInput(
                 "plane", "Plane / face",
@@ -41,104 +181,86 @@ class CommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                 1.0, 1000.0, 1.0, 100.0)
             scale.tooltip = "100% gives the size from the image DPI."
 
-            on_execute = CommandExecuteHandler()
-            cmd.execute.add(on_execute)
-            _handlers.append(on_execute)
+            for handler, event in (
+                    (InputChangedHandler(), cmd.inputChanged),
+                    (ValidateInputsHandler(), cmd.validateInputs),
+                    (ExecutePreviewHandler(), cmd.executePreview),
+                    (CommandExecuteHandler(), cmd.execute)):
+                event.add(handler)
+                _handlers.append(handler)
         except Exception:
             if ui:
                 ui.messageBox("DpiCanvas error:\n" + traceback.format_exc())
 
 
+class InputChangedHandler(adsk.core.InputChangedEventHandler):
+    def notify(self, args):
+        try:
+            if args.input.id != "selectImage" or _state["picking"]:
+                return
+            _state["picking"] = True
+            try:
+                if _pick_image():
+                    path_input = args.inputs.itemById("imagePath")
+                    if path_input:
+                        info = _state["info"]
+                        path_input.value = "%s (%d x %d px, %.0f dpi)" % (
+                            os.path.basename(_state["path"]),
+                            info["width_px"], info["height_px"],
+                            info["dpi_x"])
+            finally:
+                _state["picking"] = False
+                # Un-press the button so it can be clicked again.
+                try:
+                    args.input.value = False
+                except Exception:
+                    pass
+            # Refresh preview + OK-button validation.
+            try:
+                args.command.doExecutePreview()
+            except Exception:
+                pass
+        except Exception:
+            if ui:
+                ui.messageBox("DpiCanvas error:\n" + traceback.format_exc())
+
+
+class ValidateInputsHandler(adsk.core.ValidateInputsEventHandler):
+    def notify(self, args):
+        # OK only once an image is chosen.
+        args.areInputsValid = bool(_state["path"])
+
+
+class ExecutePreviewHandler(adsk.core.CommandEventHandler):
+    def notify(self, args):
+        try:
+            # Temporary canvas; Fusion discards it when inputs
+            # change, on Cancel, and before execute runs.
+            # Do NOT set args.isValidResult: that would make the
+            # preview the final result and skip execute.
+            _insert_canvas(args.command.commandInputs)
+        except Exception:
+            # Never pop a dialog from preview; it fires on every
+            # input change. Execute will surface real errors.
+            pass
+
+
 class CommandExecuteHandler(adsk.core.CommandEventHandler):
     def notify(self, args):
         try:
-            inputs = args.command.commandInputs
-            plane_input = inputs.itemById("plane")
-            center = inputs.itemById("center").value
-            scale_pct = inputs.itemById("scalePct").value
-
             design = adsk.fusion.Design.cast(app.activeProduct)
             if not design:
                 ui.messageBox("Open a design first.")
                 return
-            root = design.rootComponent
-
-            # 1. Pick image file
-            dlg = ui.createFileDialog()
-            dlg.title = "Select scanned image (PNG, JPG, TIF)"
-            dlg.filter = "Images (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)"
-            dlg.isMultiSelectEnabled = False
-            if dlg.showOpen() != adsk.core.DialogResults.DialogOK:
+            if not _state["path"]:
+                # Fallback if validation let OK through without image.
+                if not _pick_image():
+                    return
+            result = _insert_canvas(args.command.commandInputs)
+            if not result:
+                ui.messageBox("No image selected.")
                 return
-            path = dlg.filename
-
-            # 2. Read pixels + DPI, stdlib only
-            info = read_image_info(path)
-            if not info["dpi_x"]:
-                val, ok = ui.inputBox(
-                    "%s %dx%d px has no DPI in the file.\n"
-                    "Enter the scanner DPI (e.g. 300):" % (
-                        info["format"], info["width_px"], info["height_px"]),
-                    "DPI missing", "300")
-                if not ok:
-                    return
-                dpi = float(val.replace(",", "."))
-                if dpi <= 0:
-                    ui.messageBox("DPI must be greater than 0.")
-                    return
-                info["dpi_x"] = info["dpi_y"] = dpi
-                info["source"] = "manually entered"
-
-            width_mm, height_mm = physical_mm(info)
-            width_mm *= scale_pct / 100.0
-            height_mm *= scale_pct / 100.0
-
-            # 3. Target plane: selected, else XY base plane
-            if plane_input.selectionCount > 0:
-                entity = plane_input.selection(0).entity
-            else:
-                entity = root.xYConstructionPlane
-
-            # Origin in the plane's 2D parametric space.
-            # Construction planes: origin (0,0). Planar faces: parametric
-            # centre is the canvas origin (per Autodesk canvas docs).
-            origin_x = origin_y = 0.0
-            if isinstance(entity, adsk.fusion.BRepFace):
-                bounds = entity.evaluator.parametricRange()
-                origin_x = (bounds.minPoint.x + bounds.maxPoint.x) / 2.0
-                origin_y = (bounds.minPoint.y + bounds.maxPoint.y) / 2.0
-                if entity.isParamReversed:
-                    # X runs opposite in parametric space; flip via matrix.
-                    pass
-
-            # Matrix vectors are in cm (Fusion API internal unit).
-            # Canvas coordinate origin is its lower-left corner, so
-            # centring means offsetting by -w/2, -h/2.
-            w_cm, h_cm = width_mm / 10.0, height_mm / 10.0
-            if center:
-                origin_x -= w_cm / 2.0
-                origin_y -= h_cm / 2.0
-
-            x_vec = adsk.core.Vector2D.create(w_cm, 0)
-            if isinstance(entity, adsk.fusion.BRepFace) and entity.isParamReversed:
-                x_vec = adsk.core.Vector2D.create(-w_cm, 0)
-                if center:
-                    origin_x += w_cm  # compensate flip so it stays centred
-            y_vec = adsk.core.Vector2D.create(0, h_cm)
-            matrix = adsk.core.Matrix2D.create()
-            matrix.setWithCoordinateSystem(
-                adsk.core.Point2D.create(origin_x, origin_y), x_vec, y_vec)
-
-            canvas_input = root.canvases.createInput(path, entity)
-            canvas_input.transform = matrix
-            canvas = root.canvases.add(canvas_input)
-            try:
-                canvas.name = "%s (%.0f dpi)" % (
-                    os.path.splitext(os.path.basename(path))[0],
-                    info["dpi_x"])
-            except Exception:
-                pass
-
+            info, width_mm, height_mm, scale_pct = result
             ui.messageBox(
                 "Canvas inserted at true size:\n"
                 "%s, %d x %d px, %.1f x %.1f dpi (%s)\n"
