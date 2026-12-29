@@ -25,7 +25,7 @@ lands at true physical size from the scan DPI.
 
 ## Installation on Windows
 
-1. Click releases on the right here and download the zip, extract and copy
+1. Go to [releases](https://github.com/OverWorldD/fusion-dpi-canvas/releases) and download the zip, extract and copy
    the whole `DpiCanvas` folder, including the `resources`
    subfolder with the button icons, to:
    `%appdata%\Autodesk\Autodesk Fusion\API\AddIns\`
