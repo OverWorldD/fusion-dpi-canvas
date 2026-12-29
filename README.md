@@ -35,7 +35,7 @@ lands at true physical size from the scan DPI.
    the path of an existing add-in, or use the plus menu there and choose
    "Script or add-in from device" and point to `DpiCanvas.py`.
 3. Restart Fusion, or open Scripts and Add-Ins (Shift+S), Add-Ins tab,
-   select DpiCanvas and click Run. Tick Run on Startup if the button
+   select DpiCanvas and toggle Run. Tick Run on Startup if the button
    should be there every time.
 4. The button "Canvas with DPI (scanned image) v1.2.2" appears in the
    Insert panel in the Design workspace.
